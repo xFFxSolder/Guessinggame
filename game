@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Youth Group Guessing Game</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        /* The CSS: This makes our game look like a modern presentation rather than a boring spreadsheet */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2c3e50;
+            color: #ecf0f1;
+            text-align: center;
+            margin: 0;
+            padding: 50px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #game-container {
+            background-color: #34495e;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-width: 800px;
+            width: 100%;
+            margin-top: 20px;
+        }
+        h1 { font-size: 3em; margin-bottom: 10px; }
+        .clue {
+            font-size: 1.8em;
+            background-color: #e67e22;
+            color: white;
+            padding: 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+        }
+        /* This class is added by JavaScript to make the clues fade in smoothly */
+        .visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        #answer-area {
+            margin-top: 40px;
+            font-size: 4em;
+            font-weight: bold;
+            color: #2ecc71;
+            display: none; /* Hidden until we click reveal */
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #2980b9; }
+        button:disabled { background-color: #7f8c8d; cursor: not-allowed; }
+        input[type="file"] { margin: 20px 0; font-size: 1.2em; }
+        #setup-area { border-bottom: 2px solid #7f8c8d; padding-bottom: 20px; margin-bottom: 20px; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-area">
+        <h2>Step 1: Upload Your Google Forms CSV</h2>
+        <input type="file" id="csv-file" accept=".csv" />
+        <br>
+        <button id="start-btn" disabled>Start Game!</button>
+    </div>
+
+    <div id="game-container" style="display: none;">
+        <h1>Who Am I?</h1>
+        <div id="clue1" class="clue"></div>
+        <div id="clue2" class="clue"></div>
+        <div id="clue3" class="clue"></div>
+        
+        <div id="answer-area"></div>
+
+        <div style="margin-top: 30px;">
+            <button id="next-clue-btn">Show Next Clue</button>
+            <button id="reveal-btn" style="display: none; background-color: #e74c3c;">Reveal Who It Is!</button>
+            <button id="next-person-btn" style="display: none; background-color: #9b59b6;">Next Person ➡️</button>
+        </div>
+    </div>
+
+    <script>
+        // The JavaScript: The brains of the operation!
+        let youthGroupData = [];
+        let currentIndex = 0;
+        let cluesRevealed = 0;
+
+        // Elements we need to interact with
+        const fileInput = document.getElementById('csv-file');
+        const startBtn = document.getElementById('start-btn');
+        const setupArea = document.getElementById('setup-area');
+        const gameContainer = document.getElementById('game-container');
+        const clue1 = document.getElementById('clue1');
+        const clue2 = document.getElementById('clue2');
+        const clue3 = document.getElementById('clue3');
+        const answerArea = document.getElementById('answer-area');
+        const nextClueBtn = document.getElementById('next-clue-btn');
+        const revealBtn = document.getElementById('reveal-btn');
+        const nextPersonBtn = document.getElementById('next-person-btn');
+
+        // Listen for when a file is uploaded
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                // We use PapaParse to read the CSV. We tell it to skip empty lines and assume the first row is a header.
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        // Results.data contains our rows!
+                        youthGroupData = results.data;
+                        // Let's randomize the array so it's a surprise order every time! (Fisher-Yates shuffle algorithm)
+                        for (let i = youthGroupData.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [youthGroupData[i], youthGroupData[j]] = [youthGroupData[j], youthGroupData[i]];
+                        }
+                        startBtn.disabled = false; // Enable the start button
+                    }
+                });
+            }
+        });
+
+        startBtn.addEventListener('click', () => {
+            setupArea.style.display = 'none';
+            gameContainer.style.display = 'block';
+            loadPerson();
+        });
+
+        function loadPerson() {
+            // Reset the state for the new person
+            cluesRevealed = 0;
+            clue1.className = 'clue'; clue2.className = 'clue'; clue3.className = 'clue';
+            clue1.textContent = ''; clue2.textContent = ''; clue3.textContent = '';
+            answerArea.style.display = 'none';
+            nextClueBtn.style.display = 'inline-block';
+            revealBtn.style.display = 'none';
+            nextPersonBtn.style.display = 'none';
+
+            // Get the current person from our shuffled array
+            const person = youthGroupData[currentIndex];
+            
+            // Extract values. Object.values(person) grabs the answers regardless of what the column headers were named.
+            // [0] is the name, [1], [2], [3] are the facts.
+            const values = Object.values(person);
+            
+            // We set the text, but remember, the CSS keeps them invisible until we add the 'visible' class!
+            clue1.textContent = "Fact 1: " + values[1];
+            clue2.textContent = "Fact 2: " + values[2];
+            clue3.textContent = "Fact 3: " + values[3];
+            answerArea.textContent = values[0]; // The name
+        }
+
+        nextClueBtn.addEventListener('click', () => {
+            cluesRevealed++;
+            if (cluesRevealed === 1) clue1.classList.add('visible');
+            if (cluesRevealed === 2) clue2.classList.add('visible');
+            if (cluesRevealed === 3) {
+                clue3.classList.add('visible');
+                nextClueBtn.style.display = 'none'; // Hide the clue button
+                revealBtn.style.display = 'inline-block'; // Show the big reveal button!
+            }
+        });
+
+        revealBtn.addEventListener('click', () => {
+            answerArea.style.display = 'block'; // Boom! Show the name
+            revealBtn.style.display = 'none';
+            
+            // If we have more people in the array, show the next button
+            if (currentIndex < youthGroupData.length - 1) {
+                nextPersonBtn.style.display = 'inline-block';
+            } else {
+                nextPersonBtn.style.display = 'inline-block';
+                nextPersonBtn.textContent = "Game Over!";
+                nextPersonBtn.disabled = true;
+            }
+        });
+
+        nextPersonBtn.addEventListener('click', () => {
+            currentIndex++;
+            loadPerson();
+        });
+    </script>
+</body>
+</html>
